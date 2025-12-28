@@ -1,0 +1,5 @@
+{
+  "name": "PreBunk AI",
+  "description": "A cognitive security tool that analyzes content for manipulation patterns and pre-bunks misinformation before it takes hold.",
+  "requestFramePermissions": []
+}
