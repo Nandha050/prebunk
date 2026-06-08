@@ -3,6 +3,7 @@ export default {
   content: [
     "./index.html",
     "./index.tsx",
+    "./App.tsx",
     "./components/**/*.{tsx,ts}",
     "./src/**/*.{tsx,ts}",
   ],

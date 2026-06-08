@@ -1,4 +1,11 @@
-import { GoogleGenAI, Type, Schema } from "@google/genai";
+import { GoogleGenAI } from "@google/genai";
+import {
+  ANALYSIS_MODEL,
+  ANALYSIS_SCHEMA,
+  buildAnalysisParts,
+  calibrateAnalysisResult,
+} from "../services/analysisConfig";
+import { AnalysisResult } from "../types";
 
 export default async function handler(req: any, res: any) {
   res.setHeader("Access-Control-Allow-Origin", "*");
@@ -19,75 +26,34 @@ export default async function handler(req: any, res: any) {
       return;
     }
 
-    console.log("API Key found, length:", apiKey.length);
-
     const ai = new GoogleGenAI({ apiKey });
-
-    const responseSchema: Schema = {
-      type: Type.OBJECT,
-      properties: {
-        emotion: { type: Type.STRING },
-        techniques: { type: Type.ARRAY, items: { type: Type.STRING } },
-        risk_score: { type: Type.INTEGER },
-        why_it_works: { type: Type.STRING },
-        recommended_action: { type: Type.STRING },
-        context_classification: { type: Type.STRING }
-      },
-      required: [
-        "emotion",
-        "techniques",
-        "risk_score",
-        "why_it_works",
-        "recommended_action",
-      ],
-    };
-
-    const parts: any[] = [];
-
-    if (imageBase64 && mimeType) {
-      const base64Data = (imageBase64 as string).split(",")[1] || imageBase64;
-      parts.push({
-        inlineData: {
-          mimeType,
-          data: base64Data,
-        },
-      });
-    }
-
-    parts.push({ text: text || "Analyze the attached image for manipulation." });
-
-    console.log("Calling Gemini API with parts count:", parts.length);
+    const { parts, imagePresent } = buildAnalysisParts(text, imageBase64, mimeType);
 
     const response = await ai.models.generateContent({
-      model: "gemini-3-flash-preview",
-      contents: [
-        {
-          role: "user",
-          parts,
-        },
-      ],
+      model: ANALYSIS_MODEL,
+      contents: [{ role: "user", parts }],
       config: {
         responseMimeType: "application/json",
-        responseSchema,
-        temperature: 0.2,
+        responseSchema: ANALYSIS_SCHEMA,
+        temperature: 0.15,
       },
     });
 
     const jsonText = response.text;
     if (!jsonText) {
-      console.error("No response from AI model");
       res.status(500).json({ error: "No response from AI" });
       return;
     }
 
-    console.log("Got response from AI, parsing JSON");
-    res.status(200).json(JSON.parse(jsonText));
+    const parsed = JSON.parse(jsonText) as AnalysisResult;
+    const calibrated = calibrateAnalysisResult(parsed, imagePresent);
+
+    res.status(200).json(calibrated);
   } catch (error: any) {
     console.error("/api/analyze error:", error);
-    console.error("Error stack:", error?.stack);
-    res.status(500).json({ 
+    res.status(500).json({
       error: error?.message || "Unknown error",
-      details: process.env.NODE_ENV === "development" ? error?.stack : undefined
+      details: process.env.NODE_ENV === "development" ? error?.stack : undefined,
     });
   }
 }
